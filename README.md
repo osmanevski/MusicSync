@@ -1,6 +1,6 @@
 # Spotify ↔ YouTube Music Sync
 
-Spotify ve YouTube Music çalma listelerini iki yönde senkronize eden, fark-bazlı çalışan bir araç. Şarkı adı + sanatçı + süre ile eşleştirir. Telegram botu ile butonlu yönetim ve zamanlanmış otomatik senkron destekler.
+Spotify ve YouTube Music çalma listelerini iki yönde senkronize eden, fark-bazlı çalışan bir araç. Şarkı adı + sanatçı + süre ile eşleştirir. Telegram botu ile butonlu yönetim ve zamanlanmış otomatik senkron destekler. İsteğe bağlı **Apple Music kolu** (`am_sync.py`) Spotify listelerini Apple Music'e de aktarır.
 
 ## Özellikler
 
@@ -10,15 +10,17 @@ Spotify ve YouTube Music çalma listelerini iki yönde senkronize eden, fark-baz
 - **İlk dolum (`--import`):** Mevcut bir listeyi YouTube'a aktarır, zaten var olanları atlar.
 - **Şüpheli eşleşme incelemesi:** Düşük skorlu eşleşmeler kuyruğa alınır, elle/Telegram üzerinden onaylanır.
 - **Mükerrer temizliği:** Aynı isim+sanatçıya sahip tekrar eden şarkıları bulur ve temizler.
-- **En yeni en üstte sıralama:** `sort_watchlist.txt`'teki Spotify listelerini her senkronun sonunda `added_at`'e göre yeniden dizer (en son eklenen en üstte). Spotify'daki sıralama görünümü kişiye özel olduğu için listenin gerçek sırası değiştirilir; böylece herkes aynı sırayı görür. Yalnız gereken parçalar taşınır; ilk çalışma elle verilmiş özel sırayı siler.
+- **En yeni en üstte sıralama:** `sort_watchlist.txt`'teki Spotify listelerinde, senkron yeni şarkı bulduğunda yalnız o şarkılar en üste taşınır (değişmeyen listeye dokunulmaz). `added_at`'e göre tam yeniden dizme yalnız elle çalışır (`sort_playlists.py`; çalışma başına liste başına en fazla 300 taşıma, `SORT_MAX_MOVES`). Spotify'daki sıralama görünümü kişiye özel olduğu için listenin gerçek sırası değiştirilir; böylece herkes aynı sırayı görür. Tam dizme elle verilmiş özel sırayı siler; adında "Fırtına" geçen listeler hiç sıralanmaz.
 - **Telegram botu:** Butonlu arayüzle senkron, import, mükerrer kontrol, şüpheli inceleme.
-- **YouTube → Spotify:** YouTube Music listesini aynı adlı Spotify listesine aktarır; mevcut şarkıları korur ve yalnızca aracın eklediği şarkıları siler. **Yalnızca elle tetiklenir** (`reverse_sync.py` veya Telegram butonu/`/ytsync`) — zamanlanmış otomatik senkron sadece Spotify → YouTube yönünde çalışır.
+- **YouTube → Spotify:** YouTube Music listesini aynı adlı Spotify listesine aktarır; mevcut şarkıları korur ve yalnızca aracın eklediği şarkıları siler. **Yalnızca elle tetiklenir** (`reverse_sync.py` veya Telegram butonu/`/ytsync`) — zamanlanmış otomatik senkron YouTube tarafında sadece Spotify → YouTube yönünde çalışır.
+- **Apple Music kolu (opsiyonel):** Spotify → Apple Music yalnız ekleme yapar (Apple'ın genel API'si kitaplık listesinden silemez ve sıralayamaz). Eşleştirme önce ISRC ile, bulunamazsa katalog araması + skorla; eşik altındakiler inceleme kuyruğuna gider (Telegram `/apple`). İzlenen listeler: `watchlist.txt` + yalnız Apple'a gidecek ek listeler için `am_watchlist.txt`. Her çalışmada önce **Apple → Spotify** ters adım çalışır: Apple listesine elle eklenen şarkı Spotify'daki aynı listeye otomatik eklenir; Apple'dan silinen şarkı Spotify'dan ancak onayla silinir (`--no-reverse` ile atlanır).
+- **Durum sorgusu (`durum.py`):** `sync.db`'yi salt-okunur açar; son gece senkronunun özeti, şarkı arama ve bekleyen eşleşmeler.
 
 ## Kurulum
 
 ```bash
-git clone https://github.com/osmanevski/music-sync.git
-cd music-sync
+git clone https://github.com/osmanevski/MusicSync.git
+cd MusicSync
 python -m venv venv
 # Windows:
 venv\Scripts\activate
@@ -33,6 +35,7 @@ pip install -r requirements.txt
    - **Spotify:** https://developer.spotify.com/dashboard adresinden bir uygulama oluşturun, Redirect URI olarak `http://127.0.0.1:8888/callback` ekleyin.
    - **YouTube Music:** browser authentication kullanılır (aşağıya bakın).
    - **Telegram (opsiyonel):** @BotFather'dan bir bot oluşturup token alın; chat ID'nizi `getUpdates` ile öğrenin.
+   - **Apple Music (opsiyonel):** `.env`'e `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_KEY_PATH` (MusicKit `.p8` anahtarı) ve gerekirse `APPLE_STOREFRONT` (varsayılan `tr`) ekleyin. Kitaplığa yazmak için kullanıcı anahtarını bir kez Mac'te `python am_token.py` ile alın (tarayıcıda `http://127.0.0.1:8898` açılır, anahtar `.applemusic_user_token` dosyasına yazılır; ~6 ayda bir yenilenir).
 
 2. `watchlist.example.txt` dosyasını `watchlist.txt` olarak kopyalayıp takip etmek istediğiniz Spotify liste ID'lerini ekleyin. ID'leri görmek için: `python sync.py --list`
 
@@ -59,7 +62,13 @@ python find_duplicates.py <id|isim>        # YouTube'da mükerrer bul
 python clean_duplicates.py <id|isim>       # YouTube'da mükerrer temizle
 python sort_playlists.py --list            # sort_watchlist.txt'teki listeleri göster
 python sort_playlists.py --dry-run         # sıralama için kaç hamle gerektiğini göster
-python sort_playlists.py                   # listeleri en yeni en üstte sırala (sync.py sonunda otomatik çalışır)
+python sort_playlists.py                   # listeleri added_at'e göre tam sırala (elle; günlük senkron yalnız yenileri üste taşır)
+python am_sync.py --dry-run                # Spotify -> Apple Music önizleme
+python am_sync.py                          # Apple Music kolu (önce Apple -> Spotify ters adım)
+python am_sync.py --pending                # Apple eşleşmesi bekleyenleri listele
+python durum.py ozet                       # son gece senkronu + liste başına sayılar (salt-okunur)
+python durum.py ara "<metin>"              # şarkı YouTube'a geçti mi
+python durum.py bekleyen [liste]           # inceleme bekleyen şüpheli eşleşmeler
 python bot.py                              # Telegram botunu başlat
 ```
 
@@ -85,9 +94,13 @@ Bot, senkronu Telegram'dan butonlarla yönetmenizi ve bildirim almanızı sağla
 ```bash
 python bot.py
 ```
-Telegram'da `/menu` yazın; butonlu arayüz açılır. Bot sürekli açık kalmalıdır (sunucuda Görev Zamanlayıcı ile otomatik başlatılabilir — bkz. WINDOWS_KURULUM.md).
+Telegram'da `/menu` yazın; butonlu arayüz açılır. Bot sürekli açık kalmalıdır (Linux'ta systemd servisi, Windows'ta Görev Zamanlayıcı — aşağıya bakın).
 
-**Komutlar:** `/menu`, `/sync`, `/sync <liste adı>`, `/ytsync <liste adı>`, `/list`, `/review`
+**Komutlar:** `/menu`, `/sync`, `/sync <liste adı>`, `/ytsync <liste adı>`, `/list`, `/review`, `/apple` (Apple eşleşme onayı), `/help`
+
+## Otomatik çalışma (Linux / systemd)
+
+Canlı kurulum Ubuntu üzerinde systemd ile çalışır (`/opt/music-sync`, git klonu + venv): `music-sync-bot.service` (bot, sürekli), `music-sync-sync.timer` → `music-sync-sync.service` (her gün 03:00, `sync.py`) ve `music-sync-am.timer` → `music-sync-am.service` (her gün 03:30, `am_sync.py`). Depodaki birim dosyaları: `systemd/` (Apple kolu ve senkron sonrası `durum.py kaydet` eki) ve `dinleme/systemd/`. Loglar journald'dadır (`journalctl -u music-sync-sync`).
 
 ## Otomatik çalışma (Windows)
 
@@ -117,9 +130,11 @@ Fark-bazlı çalışma gereği: ilk görülen liste referans olarak kaydedilir, 
 
 ## Güvenlik
 
-`.env`, `.spotify_cache`, `browser.json`, `headers.txt`, `sync.db`, `watchlist.txt` gibi kişisel/gizli dosyalar `.gitignore` ile hariç tutulmuştur. **Bu dosyaları asla depoya yüklemeyin** — API anahtarları, oturum çerezleri ve token'lar içerirler.
+`.env`, `.spotify_cache`, `browser.json`, `headers.txt`, `.applemusic_user_token`, `*.p8`, `sync.db`, `watchlist.txt`, `sort_watchlist.txt`, `am_watchlist.txt` gibi kişisel/gizli dosyalar `.gitignore` ile hariç tutulmuştur. **Bu dosyaları asla depoya yüklemeyin** — API anahtarları, oturum çerezleri ve token'lar içerirler.
 
 ## Teknik notlar
+
+`dinleme/` dinleme geçmişi toplama ve kişisel asistan entegrasyonu, `hermes/` ise salt-okunur durum ve Apple eşleştirme skill'leri içindir; senkron için gerekmez. Testler: `python -m unittest discover` ve `python -m unittest dinleme.test_dinleme`.
 
 YouTube Music entegrasyonu resmi olmayan [ytmusicapi](https://github.com/sigma67/ytmusicapi) kütüphanesini kullanır. YouTube arayüz değişikliklerinde kütüphanenin güncellenmesi gerekebilir. Bu araç kişisel kullanım içindir.
 
