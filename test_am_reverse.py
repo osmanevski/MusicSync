@@ -129,6 +129,15 @@ class TestReverse(unittest.TestCase):
         self.assertEqual(set(db.rev_seen("p.1")), {"i1"})
         self.assertEqual(db.get_rev_pending(), [])
 
+    def test_mass_forward_adds_do_not_block(self):
+        self.run_once([item("i1", "c1", "Bir")])
+        db.mark_am_synced([(f"s{n}f", "p.1", f"c{n}f", f"F{n}", "A", "isrc") for n in range(74)])
+        many = [item("i1", "c1", "Bir")] + [item(f"f{n}", f"c{n}f", f"F{n}") for n in range(74)]
+        r = self.run_once(many)
+        self.assertEqual((r["blocked"], r["added"], r["pending"]), (0, 0, 0))
+        self.sp.playlist_add_items.assert_not_called()
+        self.assertEqual(len(db.rev_seen("p.1")), 75)
+
     def test_adds_are_chunked_and_recorded_only_after_success(self):
         am_reverse.MAX_ADDED_PER_LIST, saved = 1000, am_reverse.MAX_ADDED_PER_LIST
         try:
