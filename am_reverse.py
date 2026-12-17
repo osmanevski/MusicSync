@@ -64,9 +64,14 @@ def reverse_playlist(am, sp, sp_playlist_id, am_playlist_id, name, dry_run=False
     gone = [v for k, v in seen.items() if k not in now_ids]
     if not new and not gone:
         return stats
-    if len(new) > MAX_ADDED_PER_LIST:
-        stats["blocked"] = len(new)
-        print(f"  ! '{name}': Apple listesinde {len(new)} yeni oge birden var; toplu ekleme "
+    # Ileri yonun (Spotify -> Apple) kendi ekledikleri Osman'in eklemesi degildir; toplu
+    # sinira sayilmaz. Sayilsaydi ileri yon bir gecede 30'dan fazla ekleyince anlik goruntu
+    # hic guncellenmez, liste her gece kilitli kalirdi (Aralik 2026, Karmasik Liste 74).
+    ours = db.am_song_ids(am_playlist_id)
+    foreign = [i for i in new if not (i.get("catalog_id") and i["catalog_id"] in ours)]
+    if len(foreign) > MAX_ADDED_PER_LIST:
+        stats["blocked"] = len(foreign)
+        print(f"  ! '{name}': Apple listesinde {len(foreign)} yeni oge birden var; toplu ekleme "
               "sayildi, Spotify'a hicbir sey yazilmadi (kontrol et; dogruysa --rev-baseline)")
         return stats
 
@@ -74,7 +79,6 @@ def reverse_playlist(am, sp, sp_playlist_id, am_playlist_id, name, dry_run=False
     sp_ids = {t["id"] for t in sp_tracks}
     sp_isrc = {t["isrc"]: t["id"] for t in sp_tracks if t.get("isrc")}
     sp_keys = {_key(t["name"], t["artists"]): t["id"] for t in sp_tracks}
-    ours = db.am_song_ids(am_playlist_id)
     isrcs = am.isrc_of([i["catalog_id"] for i in new if i.get("catalog_id")])
     top = _float_to_top(sp_playlist_id, name)
     add_ids, add_rows = [], []
